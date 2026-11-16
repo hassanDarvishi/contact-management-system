@@ -5,16 +5,20 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Controllers\ContactController;
+use App\Core\Csrf;
+use App\Core\Session;
+use App\Models\Message;
+use App\Services\MailService;
 use App\Validators\ContactValidator;
 use PHPUnit\Framework\TestCase;
-use App\Models\Message;
-use PDO;
 
-
+/**
+ * تست قابلیت‌های کنترلر فرم تماس.
+ */
 class ContactControllerTest extends TestCase
 {
     /**
-     * آماده‌سازی متغیرهای عمومی قبل از هر تست.
+     * آماده‌سازی محیط تست قبل از هر آزمون.
      *
      * @return void
      */
@@ -22,23 +26,58 @@ class ContactControllerTest extends TestCase
     {
         parent::setUp();
 
-        $_SERVER['REQUEST_METHOD'] = 'POST';
+        Session::start();
+
+        $_SESSION = [];
         $_POST = [];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+
+        http_response_code(200);
     }
 
     /**
-     * پاک‌سازی متغیرهای عمومی پس از هر تست.
+     * پاک‌سازی محیط تست پس از هر آزمون.
      *
      * @return void
      */
     protected function tearDown(): void
     {
         $_POST = [];
+        $_SESSION = [];
+
         unset($_SERVER['REQUEST_METHOD']);
 
         http_response_code(200);
 
         parent::tearDown();
+    }
+
+    /**
+     * ساخت کنترلر با وابستگی‌های آزمایشی.
+     *
+     * @param Message $messageModel مدل پیام‌ها
+     * @param MailService $mailService سرویس ایمیل
+     * @return ContactController کنترلر آماده تست
+     */
+    private function createController(
+        Message $messageModel,
+        MailService $mailService
+    ): ContactController {
+        return new ContactController(
+            new ContactValidator(),
+            $messageModel,
+            $mailService
+        );
+    }
+
+    /**
+     * افزودن توکن CSRF معتبر به اطلاعات فرم.
+     *
+     * @return void
+     */
+    private function addCsrfToken(): void
+    {
+        $_POST['_token'] = Csrf::token();
     }
 
     /**
@@ -48,18 +87,22 @@ class ContactControllerTest extends TestCase
      */
     public function testIndexDisplaysContactForm(): void
     {
-
         $messageModel = $this->createStub(Message::class);
-        $controller = new ContactController(
-            new ContactValidator(),
-            $messageModel
+        $mailService = $this->createStub(MailService::class);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
         );
 
         ob_start();
 
-        $controller->index();
-
-        $output = ob_get_clean();
+        try {
+            $controller->index();
+            $output = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
 
         $this->assertIsString($output);
         $this->assertStringContainsString('تماس با ما', $output);
@@ -79,18 +122,24 @@ class ContactControllerTest extends TestCase
             'message' => '',
         ];
 
+        $this->addCsrfToken();
 
         $messageModel = $this->createStub(Message::class);
-        $controller = new ContactController(
-            new ContactValidator(),
-            $messageModel
+        $mailService = $this->createStub(MailService::class);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
         );
 
         ob_start();
 
-        $controller->store();
-
-        $output = ob_get_clean();
+        try {
+            $controller->store();
+            $output = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
 
         $this->assertSame(422, http_response_code());
 
@@ -106,7 +155,7 @@ class ContactControllerTest extends TestCase
     }
 
     /**
-     * بررسی پذیرش اطلاعات معتبر فرم.
+     * بررسی ثبت موفق پیام و فراخوانی سرویس ایمیل.
      *
      * @return void
      */
@@ -119,8 +168,10 @@ class ContactControllerTest extends TestCase
             'message' => 'این یک پیام آزمایشی است.',
         ];
 
+        $this->addCsrfToken();
 
         $messageModel = $this->createMock(Message::class);
+
         $messageModel
             ->expects($this->once())
             ->method('create')
@@ -128,12 +179,99 @@ class ContactControllerTest extends TestCase
                 'Ali Rezaei',
                 'ali@example.com',
                 'درخواست همکاری',
-                'این یک پیام آزمایشی است.',
+                'این یک پیام آزمایشی است.'
             )
             ->willReturn(1);
-        $controller = new ContactController(
-            new ContactValidator(),
-            $messageModel
+
+        $mailService = $this->createMock(MailService::class);
+
+        $mailService
+            ->expects($this->once())
+            ->method('sendAdminNotification')
+            ->with(
+                1,
+                'Ali Rezaei',
+                'ali@example.com',
+                'درخواست همکاری',
+                'این یک پیام آزمایشی است.'
+            )
+            ->willReturn(true);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
+        );
+
+        $controller->store();
+
+        $this->assertSame(303, http_response_code());
+
+        $this->assertSame(
+            'پیام شما با موفقیت ثبت شد.',
+            Session::getFlash('success')
+        );
+    }
+
+    /**
+     * بررسی ثبت پیام حتی در صورت ناموفق بودن ارسال ایمیل.
+     *
+     * @return void
+     */
+    public function testStoreSucceedsWhenEmailFails(): void
+    {
+        $_POST = [
+            'name' => 'Ali Rezaei',
+            'email' => 'ali@example.com',
+            'subject' => 'درخواست همکاری',
+            'message' => 'این یک پیام آزمایشی است.',
+        ];
+
+        $this->addCsrfToken();
+
+        $messageModel = $this->createMock(Message::class);
+
+        $messageModel
+            ->expects($this->once())
+            ->method('create')
+            ->willReturn(2);
+
+        $mailService = $this->createMock(MailService::class);
+
+        $mailService
+            ->expects($this->once())
+            ->method('sendAdminNotification')
+            ->willReturn(false);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
+        );
+
+        $controller->store();
+
+        $this->assertSame(303, http_response_code());
+
+        $this->assertSame(
+            'پیام شما با موفقیت ثبت شد.',
+            Session::getFlash('success')
+        );
+    }
+
+    /**
+     * بررسی رد درخواست دارای توکن CSRF نامعتبر.
+     *
+     * @return void
+     */
+    public function testStoreRejectsInvalidCsrfToken(): void
+    {
+        $_POST['_token'] = 'invalid-token';
+
+        $messageModel = $this->createStub(Message::class);
+        $mailService = $this->createStub(MailService::class);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
         );
 
         ob_start();
@@ -145,10 +283,10 @@ class ContactControllerTest extends TestCase
             ob_end_clean();
         }
 
-        $this->assertSame(200, http_response_code());
+        $this->assertSame(419, http_response_code());
 
         $this->assertStringContainsString(
-            'اطلاعات با موفقیت اعتبارسنجی شد!',
+            'درخواست نامعتبر است',
             $output
         );
     }
@@ -162,18 +300,22 @@ class ContactControllerTest extends TestCase
     {
         $_SERVER['REQUEST_METHOD'] = 'GET';
 
-
         $messageModel = $this->createStub(Message::class);
-        $controller = new ContactController(
-            new ContactValidator(),
-            $messageModel
+        $mailService = $this->createStub(MailService::class);
+
+        $controller = $this->createController(
+            $messageModel,
+            $mailService
         );
 
         ob_start();
 
-        $controller->store();
-
-        $output = ob_get_clean();
+        try {
+            $controller->store();
+            $output = ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
 
         $this->assertSame(405, http_response_code());
 

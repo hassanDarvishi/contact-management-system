@@ -10,7 +10,7 @@ use App\Core\Database;
 use App\Models\Message;
 use App\Core\Csrf;
 use App\Core\Session;
-
+use App\Services\MailService;
 
 /**
  * مدیریت درخواست‌های مربوط به فرم تماس.
@@ -35,19 +35,28 @@ class ContactController
     private ContactValidator $validator;
 
     /**
-     * ساخت نمونه Controller و دریافت Validator.
+     * سرویس ارسال ایمیل.
+     *
+     * @var MailService
+     */
+    private MailService $mailService;
+    /**
      * ساخت کنترلر و دریافت وابستگی‌های موردنیاز.
+     *
      * @param ContactValidator $validator ابزار اعتبارسنجی فرم
      * @param Message $messageModel مدل مدیریت پیام‌ها
+     * @param MailService $mailService سرویس ارسال ایمیل
      * @return void
      */
 
     public function __construct(
         ContactValidator $validator,
-        Message $messageModel
+        Message $messageModel,
+        MailService $mailService
     ) {
         $this->validator = $validator;
         $this->messageModel = $messageModel;
+        $this->mailService = $mailService;
     }
 
     /**
@@ -116,10 +125,16 @@ class ContactController
                 'success',
                 'پیام شما با موفقیت ثبت شد.'
             );
+            $this->mailService->sendAdminNotification(
+                $messageId,
+                trim($data['name']),
+                trim($data['email']),
+                trim($data['subject']),
+                trim($data['message'])
+            );
 
             header('Location: /contact', true, 303);
-            exit;
-
+            return;
         } catch (\PDOException $exeption) {
             error_log($exeption->getMessage());
 

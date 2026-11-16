@@ -9,14 +9,21 @@ use App\Core\View;
 use App\Core\Session;
 use App\Core\Database;
 use App\Models\Message;
+use App\Services\MailService;
+
+
 
 
 
 return function (Router $router): void {
-$contactController = new ContactController(
-    new ContactValidator(),
-    new Message(Database::getConnection())
-);
+    $mailConfig = require dirname(__DIR__) . '/config/mail.php';
+
+    $mailService = new MailService($mailConfig);
+    $contactController = new ContactController(
+        new ContactValidator(),
+        new Message(Database::getConnection()),
+        $mailService
+    );
 
     $router->get('/', [$contactController, 'index']);
     $router->get('/contact', [$contactController, 'index']);
