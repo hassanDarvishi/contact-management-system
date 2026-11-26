@@ -11,14 +11,22 @@ use App\Core\Database;
 use App\Models\Message;
 use App\Services\MailService;
 
+use App\Controllers\AuthController;
+use App\Controllers\AdminController;
+use App\Middleware\AdminMiddleware;
+use App\Controllers\MessagesController;
+use App\Models\Admin;
+
 
 
 
 
 return function (Router $router): void {
+
     $mailConfig = require dirname(__DIR__) . '/config/mail.php';
 
     $mailService = new MailService($mailConfig);
+
     $contactController = new ContactController(
         new ContactValidator(),
         new Message(Database::getConnection()),
@@ -39,6 +47,39 @@ return function (Router $router): void {
             ],
             'admin'
         );
+    });
+
+    // Admin authentication
+    $adminModel = new Admin(Database::getConnection());
+
+    $authController = new AuthController($adminModel);
+    $adminController = new AdminController();
+    $adminMiddleware = new AdminMiddleware($adminModel);
+
+    $router->get('/admin/login', [$authController, 'index']);
+    $router->post('/admin/login', [$authController, 'login']);
+    $router->post('/admin/logout', [$authController, 'logout']);
+
+    $router->get('/admin', function () use (
+        $adminMiddleware,
+        $adminController
+    ): void {
+        $adminMiddleware->handle(function () use ($adminController): void {
+            $adminController->dashboard();
+        });
+    });
+
+        $messagesController = new MessagesController(
+        new Message(Database::getConnection())
+    );
+
+    $router->get('/admin/messages', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->index();
+        });
     });
 
     // $router->get('/test-flash', function (): void {

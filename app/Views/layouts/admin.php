@@ -365,7 +365,7 @@ $title = $title ?? 'پنل مدیریت';
                             </a>
                         </li>
                         <li class="sidebar-item">
-                            <a class="sidebar-link waves-effect waves-dark sidebar-link" href="/admin/messages" aria-expanded="false">
+                            <a class="sidebar-link waves-effect waves-dark sidebar-link" href="/admin/messages/index" aria-expanded="false">
                                 <i class="mdi mdi-creation"></i>
                                 <span class="hide-menu">مدیریت پیام ها</span>
                             </a>
