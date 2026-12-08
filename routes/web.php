@@ -73,7 +73,7 @@ return function (Router $router): void {
         new Message(Database::getConnection())
     );
 
-    $router->get('/admin/messages', function () use (
+    $router->get('/admin/messages', function () use ( 
         $adminMiddleware,
         $messagesController
     ): void {
@@ -81,6 +81,28 @@ return function (Router $router): void {
             $messagesController->index();
         });
     });
+
+
+    $router->get('/admin/messages/show', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->show();
+        });
+    });
+
+
+    $router->post('/admin/messages/status', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->updateStatus();
+        });
+    });
+
+
 
     // $router->get('/test-flash', function (): void {
 

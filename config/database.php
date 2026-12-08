@@ -25,4 +25,4 @@ try {
     error_log($exception->getMessage());
 
     exit('خطا در اتصال به پایکاه داده.');
-}
+} 

@@ -29,7 +29,9 @@ class ContactControllerTest extends TestCase
         Session::start();
 
         $_SESSION = [];
+		
         $_POST = [];
+		
         $_SERVER['REQUEST_METHOD'] = 'POST';
 
         http_response_code(200);

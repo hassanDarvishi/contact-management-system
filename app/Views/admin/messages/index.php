@@ -59,12 +59,11 @@ $statusClasses = [
                             id="search"
                             name="search"
                             value="<?= htmlspecialchars(
-                                $search,
-                                ENT_QUOTES,
-                                'UTF-8'
-                            ) ?>"
-                            placeholder="نام، ایمیل یا موضوع پیام"
-                        >
+                                        $search,
+                                        ENT_QUOTES,
+                                        'UTF-8'
+                                    ) ?>"
+                            placeholder="نام، ایمیل یا موضوع پیام">
                     </div>
 
                     <div class="col-12 col-md-3">
@@ -75,8 +74,7 @@ $statusClasses = [
                         <select
                             class="form-select"
                             id="status"
-                            name="status"
-                        >
+                            name="status">
                             <option value="all" <?= $status === 'all' ? 'selected' : '' ?>>
                                 همه پیام‌ها
                             </option>
@@ -136,6 +134,7 @@ $statusClasses = [
                                 <th>موضوع</th>
                                 <th>وضعیت</th>
                                 <th>تاریخ</th>
+                                <th>عملیات</th>
                             </tr>
                         </thead>
 
@@ -185,6 +184,14 @@ $statusClasses = [
                                             'UTF-8'
                                         ) ?>
                                     </td>
+                                    <td>
+                                        <a
+                                            href="/admin/messages/show?id=<?= (int) $message['id'] ?>"
+                                            class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-eye"></i>
+                                            مشاهده
+                                        </a>
+                                    </td>
                                 </tr>
 
                             <?php endforeach; ?>
@@ -221,8 +228,7 @@ $statusClasses = [
                     <li class="page-item">
                         <a
                             class="page-link"
-                            href="<?= htmlspecialchars($previousUrl, ENT_QUOTES, 'UTF-8') ?>"
-                        >
+                            href="<?= htmlspecialchars($previousUrl, ENT_QUOTES, 'UTF-8') ?>">
                             قبلی
                         </a>
                     </li>
@@ -245,8 +251,7 @@ $statusClasses = [
                     <li class="page-item">
                         <a
                             class="page-link"
-                            href="<?= htmlspecialchars($nextUrl, ENT_QUOTES, 'UTF-8') ?>"
-                        >
+                            href="<?= htmlspecialchars($nextUrl, ENT_QUOTES, 'UTF-8') ?>">
                             بعدی
                         </a>
                     </li>

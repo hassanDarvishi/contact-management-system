@@ -202,4 +202,94 @@ class Message
 
         return (int) $statement->fetchColumn();
     }
+
+
+    /**
+     * دریافت جزئیات یک پیام فعال بر اساس شناسه.
+     *
+     * پیام‌های حذف‌شده در این متد قابل دریافت نیستند.
+     *
+     * @param int $id شناسه پیام
+     * @return array<string, mixed>|null اطلاعات پیام یا null در صورت پیدا نشدن
+     * @throws \PDOException در صورت بروز خطا در اجرای کوئری
+     */
+    public function findById(int $id): ?array
+    {
+        $sql = "
+            SELECT 
+            id,
+            name,
+            email,
+            subject,
+            message,
+            status,
+            read_at,
+            created_at,
+            updated_at
+            FROM messages
+            WHERE id = :id
+            AND deleted_at IS NULL
+            LIMIT 1
+        ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'id' => $id
+        ]);
+
+        $message = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $message !== false ? $message : null;
+    }
+
+    /**
+     * تغییر وضعیت یک پیام فعال.
+     *
+     * وضعیت‌های مجاز شامل unread، read و replied هستند.
+     * برای وضعیت unread زمان خواندن پاک می‌شود و برای دو وضعیت
+     * دیگر زمان فعلی در ستون read_at ثبت خواهد شد.
+     *
+     * @param int $id شناسه پیام
+     * @param string $status وضعیت جدید پیام
+     * @return bool در صورت به‌روزرسانی پیام true و در غیر این صورت false
+     * @throws \InvalidArgumentException در صورت نامعتبر بودن وضعیت
+     * @throws \PDOException در صورت بروز خطا در اجرای کوئری
+     */
+
+    public function updateStatus(int $id, string $status): bool
+    {
+        $allowedStatuses = [
+            'unread',
+            'read',
+            'replied'
+        ];
+
+        if (!in_array($status, $allowedStatuses, true)) {
+            throw new \InvalidArgumentException(
+                'وضعیت پیام معتبر نیست.'
+            );
+        }
+        $readAt = $status === 'unread' ? null : date('Y-m-d H:i:s');
+
+        $sql = "
+        UPDATE messages
+        SET 
+        status = :status,
+        read_at = :read_at,
+        updated_at = CURRENT_TIMESTAMP
+        WHERE id = :id
+        AND deleted_at IS NULL
+        ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'status' => $status,
+            'read_at' => $readAt,
+            'id' => $id
+        ]);
+
+        return $statement->rowCount() > 0;
+    }
 }
