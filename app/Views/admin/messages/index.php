@@ -11,6 +11,7 @@ declare(strict_types=1);
  * @var int $page
  * @var int $totalPages 
  * @var int $totalMessages
+ * @var int $trashCount
  */
 
 $statusLabels = [
@@ -37,8 +38,19 @@ $statusClasses = [
             </p>
         </div>
 
-        <div class="badge bg-primary fs-6">
-            تعداد پیام‌ها: <?= (int) $totalMessages ?>
+        <div class="d-flex align-items-center gap-2">
+            <a href="/admin/messages/trash" class="btn btn-outline-danger">
+                <i class="bi bi-trash"></i>
+                سطل زباله
+
+                <span class="badge bg-danger ms-1">
+                    <?= (int) $trashCount ?>
+                </span>
+            </a>
+
+            <div class="badge bg-primary fs-6">
+                تعداد پیام‌ها: <?= (int) $totalMessages ?>
+            </div>
         </div>
     </div>
 
@@ -191,7 +203,33 @@ $statusClasses = [
                                             <i class="bi bi-eye"></i>
                                             مشاهده
                                         </a>
+                                        <form
+                                            method="POST"
+                                            action="/admin/messages/delete"
+                                            class="d-inline"
+                                            onsubmit="return confirm('آیا از انتقال این پیام به سطل زباله مطمئن هستید؟');">
+
+                                            <input
+                                                type="hidden"
+                                                name="_token"
+                                                value="<?= htmlspecialchars(
+                                                            \App\Core\Csrf::token(),
+                                                            ENT_QUOTES,
+                                                            'UTF-8'
+                                                        ) ?>">
+
+                                            <input
+                                                type="hidden"
+                                                name="id"
+                                                value="<?= (int) $message['id'] ?>">
+
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="bi bi-trash"></i>
+                                                حذف
+                                            </button>
+                                        </form>
                                     </td>
+
                                 </tr>
 
                             <?php endforeach; ?>

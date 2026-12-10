@@ -37,18 +37,14 @@ return function (Router $router): void {
     $router->get('/contact', [$contactController, 'index']);
     $router->post('/contact', [$contactController, 'store']);
 
-    $router->get('/admin/dashboard', function (): void {
-
-        View::render(
-            'admin/dashboard',
-            [
-                'title' => 'داشبورد مدیریت',
-                'adminName' => 'مدیر سیستم'
-            ],
-            'admin'
-        );
+    $router->get('/admin/dashboard', function () use (
+        $adminMiddleware,
+        $adminController
+    ): void {
+        $adminMiddleware->handle(function () use ($adminController): void {
+            $adminController->dashboard();
+        });
     });
-
     // Admin authentication
     $adminModel = new Admin(Database::getConnection());
 
@@ -118,6 +114,43 @@ return function (Router $router): void {
     ): void {
         $adminMiddleware->handle(function () use ($messagesController): void {
             $messagesController->retryReply();
+        });
+    });
+
+    // Trash
+    $router->get('/admin/messages/trash', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->trash();
+        });
+    });
+
+    $router->post('/admin/messages/delete', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->delete();
+        });
+    });
+
+    $router->post('/admin/messages/restore', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->restore();
+        });
+    });
+
+    $router->post('/admin/messages/force-delete', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->forceDelete();
         });
     });
     // $router->get('/test-flash', function (): void {

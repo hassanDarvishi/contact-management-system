@@ -94,6 +94,8 @@ class MessagesController
             $status
         );
 
+        $trashCount = $this->message->countTrash();
+
         $totalPages = max(
             1,
             (int) ceil($totalMessages / $perPage)
@@ -115,6 +117,7 @@ class MessagesController
             'page' => $page,
             'totalPages' => $totalPages,
             'totalMessages' => $totalMessages,
+            'trashCount' => $trashCount,
         ], 'admin');
     }
 
@@ -518,6 +521,252 @@ class MessagesController
                         ? '/admin/messages/show?id=' . $messageId
                         : '/admin/messages')
             );
+            exit;
+        }
+    }
+
+
+    /**
+     * نمایش پیام‌های حذف‌شده در سطل زباله با قابلیت جست‌وجو و صفحه‌بندی.
+     *
+     * @return void
+     */
+    public function trash(): void
+    {
+        $page = filter_input(INPUT_GET, 'page', FILTER_VALIDATE_INT);
+        $page = max(1, $page ?: 1);
+
+        $search = $_GET['search'] ?? '';
+
+        if (!is_string($search)) {
+            $search = '';
+        }
+
+        $search = trim($search);
+        $perPage = 10;
+
+        $totalMessages = $this->message->countTrash($search);
+
+        $totalPages = max(
+            1,
+            (int) ceil($totalMessages / $perPage)
+        );
+
+        $page = min($page, $totalPages);
+
+        $messages = $this->message->paginateTrash(
+            $page,
+            $perPage,
+            $search
+        );
+
+        View::render('admin/messages/trash', [
+            'messages' => $messages,
+            'search' => $search,
+            'page' => $page,
+            'totalPages' => $totalPages,
+            'totalMessages' => $totalMessages,
+        ], 'admin');
+    }
+
+    /**
+     * انتقال یک پیام فعال به سطل زباله.
+     *
+     * @return void
+     */
+    public function delete(): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            return;
+        }
+
+        $token = $_POST['_token'] ?? null;
+
+        if (!Csrf::validate($token)) {
+            http_response_code(419);
+            Session::flash('error', 'درخواست معتبر نیست.');
+            header('Location: /admin/messages');
+            exit;
+        }
+
+        $id = filter_var(
+            $_POST['id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        if ($id === false || $id === null || $id < 1) {
+            Session::flash('error', 'شناسه پیام معتبر نیست.');
+            header('Location: /admin/messages');
+            exit;
+        }
+
+        try {
+            $deleted = $this->message->softDelete($id);
+
+            if ($deleted) {
+                Session::flash(
+                    'success',
+                    'پیام با موفقیت به سطل زباله منتقل شد.'
+                );
+            } else {
+                Session::flash(
+                    'error',
+                    'پیام پیدا نشد یا قبلاً حذف شده است.'
+                );
+            }
+
+            Csrf::regenerate();
+
+            header('Location: /admin/messages');
+            exit;
+        } catch (\PDOException $exception) {
+            error_log(
+                'Message soft delete error: ' . $exception->getMessage()
+            );
+
+            Session::flash(
+                'error',
+                'هنگام انتقال پیام به سطل زباله خطایی رخ داد.'
+            );
+
+            header('Location: /admin/messages');
+            exit;
+        }
+    }
+
+    /**
+     * بازگردانی یک پیام از سطل زباله.
+     *
+     * @return void
+     */
+    public function restore(): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            return;
+        }
+
+        $token = $_POST['_token'] ?? null;
+
+        if (!Csrf::validate($token)) {
+            http_response_code(419);
+            Session::flash('error', 'درخواست معتبر نیست.');
+            header('Location: /admin/messages/trash');
+            exit;
+        }
+
+        $id = filter_var(
+            $_POST['id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        if ($id === false || $id === null || $id < 1) {
+            Session::flash('error', 'شناسه پیام معتبر نیست.');
+            header('Location: /admin/messages/trash');
+            exit;
+        }
+
+        try {
+            $restored = $this->message->restore($id);
+
+            if ($restored) {
+                Session::flash(
+                    'success',
+                    'پیام با موفقیت بازیابی شد.'
+                );
+            } else {
+                Session::flash(
+                    'error',
+                    'پیام پیدا نشد یا قبلاً بازیابی شده است.'
+                );
+            }
+
+            Csrf::regenerate();
+
+            header('Location: /admin/messages/trash');
+            exit;
+        } catch (\PDOException $exception) {
+            error_log(
+                'Message restore error: ' . $exception->getMessage()
+            );
+
+            Session::flash(
+                'error',
+                'هنگام بازیابی پیام خطایی رخ داد.'
+            );
+
+            header('Location: /admin/messages/trash');
+            exit;
+        }
+    }
+
+    /**
+     * حذف دائمی یک پیام از سطل زباله.
+     *
+     * با توجه به رابطه کلید خارجی، پاسخ‌های مرتبط با پیام نیز
+     * به‌صورت آبشاری از دیتابیس حذف خواهند شد.
+     *
+     * @return void
+     */
+    public function forceDelete(): void
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            return;
+        }
+
+        $token = $_POST['_token'] ?? null;
+
+        if (!Csrf::validate($token)) {
+            http_response_code(419);
+            Session::flash('error', 'درخواست معتبر نیست.');
+            header('Location: /admin/messages/trash');
+            exit;
+        }
+
+        $id = filter_var(
+            $_POST['id'] ?? null,
+            FILTER_VALIDATE_INT
+        );
+
+        if ($id === false || $id === null || $id < 1) {
+            Session::flash('error', 'شناسه پیام معتبر نیست.');
+            header('Location: /admin/messages/trash');
+            exit;
+        }
+
+        try {
+            $deleted = $this->message->forceDelete($id);
+
+            if ($deleted) {
+                Session::flash(
+                    'success',
+                    'پیام و پاسخ‌های مرتبط با آن برای همیشه حذف شدند.'
+                );
+            } else {
+                Session::flash(
+                    'error',
+                    'پیام پیدا نشد یا در سطل زباله قرار ندارد.'
+                );
+            }
+
+            Csrf::regenerate();
+
+            header('Location: /admin/messages/trash');
+            exit;
+        } catch (\PDOException $exception) {
+            error_log(
+                'Message permanent delete error: ' .
+                    $exception->getMessage()
+            );
+
+            Session::flash(
+                'error',
+                'هنگام حذف دائمی پیام خطایی رخ داد.'
+            );
+
+            header('Location: /admin/messages/trash');
             exit;
         }
     }
