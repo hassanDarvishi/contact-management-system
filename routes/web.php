@@ -69,11 +69,14 @@ return function (Router $router): void {
         });
     });
 
-        $messagesController = new MessagesController(
-        new Message(Database::getConnection())
+    $messageModel = new Message(Database::getConnection());
+
+    $messagesController = new MessagesController(
+        $messageModel,
+        $mailService
     );
 
-    $router->get('/admin/messages', function () use ( 
+    $router->get('/admin/messages', function () use (
         $adminMiddleware,
         $messagesController
     ): void {
@@ -81,7 +84,6 @@ return function (Router $router): void {
             $messagesController->index();
         });
     });
-
 
     $router->get('/admin/messages/show', function () use (
         $adminMiddleware,
@@ -101,9 +103,23 @@ return function (Router $router): void {
             $messagesController->updateStatus();
         });
     });
+    $router->post('/admin/messages/reply', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->reply();
+        });
+    });
 
-
-
+    $router->post('/admin/messages/retry-reply', function () use (
+        $adminMiddleware,
+        $messagesController
+    ): void {
+        $adminMiddleware->handle(function () use ($messagesController): void {
+            $messagesController->retryReply();
+        });
+    });
     // $router->get('/test-flash', function (): void {
 
     //     Session::flash(

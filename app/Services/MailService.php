@@ -40,7 +40,7 @@ class MailService
      * @return bool نتیجه ارسال ایمیل
      */
     public function sendAdminNotification(
-        int $messageId, 
+        int $messageId,
         string $name,
         string $email,
         string $subject,
@@ -146,6 +146,112 @@ class MailService
                     'Missing mail configuration: ' . $key
                 );
             }
+        }
+    }
+    /**
+     * ارسال پاسخ مدیر به ایمیل کاربر.
+     *
+     * @param int $messageId شناسه پیام اصلی
+     * @param string $name نام دریافت‌کننده
+     * @param string $email ایمیل دریافت‌کننده
+     * @param string $subject موضوع پیام اصلی
+     * @param string $reply متن پاسخ مدیر
+     * @return bool نتیجه ارسال ایمیل
+     * @throws \RuntimeException در صورت ناقص بودن تنظیمات SMTP
+     */
+    public function sendReplyToUser(
+        int $messageId,
+        string $name,
+        string $email,
+        string $subject,
+        string $reply
+    ): bool {
+        $mail = new PHPMailer(true);
+
+        try {
+            $this->validateConfiguration();
+
+            $mail->isSMTP();
+            $mail->Host = $this->config['host'];
+            $mail->SMTPAuth = true;
+            $mail->Username = $this->config['username'];
+            $mail->Password = $this->config['password'];
+            $mail->Port = $this->config['port'];
+            $mail->CharSet = 'UTF-8';
+
+            if ($this->config['encryption'] === 'tls') {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+            } elseif ($this->config['encryption'] === 'ssl') {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+            }
+            $mail->setFrom(
+                $this->config['from_address'],
+                $this->config['from_name']
+            );
+            $mail->addAddress($email, $name);
+
+            $mail->addReplyTo(
+                $this->config['admin_address'],
+                $this->config['admin_name']
+            );
+            $mail->isHTML(true);
+            $mail->Subject = 'پاسخ به پیام شما' . $subject;
+
+            $safeName = htmlspecialchars(
+                $name,
+                ENT_QUOTES,
+                'UTF-8'
+            );
+            $safeSubject = htmlspecialchars(
+                $subject,
+                ENT_QUOTES,
+                'UTF-8'
+            );
+
+            $safeReply = nl2br(
+                htmlspecialchars($reply, ENT_QUOTES, 'UTF-8')
+            );
+            $mail->Body = "
+                <div dir='rtl' style='font-family:Tahoma,sans-serif'>
+                    <h2>پاسخ به پیام شما</h2>
+
+                    <p>سلام {$safeName}،</p>
+
+                    <p>
+                        در پاسخ به پیام شما با موضوع
+                        <strong>{$safeSubject}</strong>:
+                    </p>
+                                        <hr>
+
+                    <p><strong>پاسخ مدیر:</strong></p>
+                    <p>{$safeReply}</p>
+
+                    <hr>
+
+                    <p>شناسه پیام: {$messageId}</p>
+
+                    <p>با احترام،<br>تیم پشتیبانی</p>
+                </div>
+            ";
+            $mail->AltBody =
+                "سلام {$name}\n\n" .
+                "پاسخ به پیام شما با موضوع: {$subject}\n\n" .
+                "پاسخ مدیر:\n{$reply}\n\n" .
+                "شناسه پیام: {$messageId}\n\n" .
+                "با احترام، تیم پشتیبانی";
+
+            $mail->send();
+
+            return true;
+        } catch (\Throwable $exception) {
+            error_log(
+                'Mail reply failed: ' .
+                    $exception->getMessage() .
+                    ' | PHPMailer Error: ' .
+                    $mail->ErrorInfo
+            );
+
+            return false;
         }
     }
 }

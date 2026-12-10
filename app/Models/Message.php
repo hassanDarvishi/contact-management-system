@@ -292,4 +292,213 @@ class Message
 
         return $statement->rowCount() > 0;
     }
+
+    /**
+     * ثبت پاسخ جدید مدیر برای یک پیام.
+     *
+     * پاسخ ابتدا با وضعیت pending ذخیره می‌شود تا ارسال ایمیل
+     * بتواند در مرحله‌ای جداگانه انجام شود.
+     *
+     * @param int $messageId شناسه پیام
+     * @param int $adminId شناسه مدیر
+     * @param string $body متن پاسخ
+     * @return int شناسه پاسخ ذخیره‌شده
+     * @throws \InvalidArgumentException در صورت نامعتبر بودن اطلاعات
+     * @throws \PDOException در صورت بروز خطا در دیتابیس
+     */
+    public function createReply(
+        int $messageId,
+        int $adminId,
+        string $body
+    ): int {
+        if ($messageId <= 0 || $adminId <= 0) {
+            throw new \InvalidArgumentException('شناسه پیام یا مدیر معتبر نمی باشد.');
+        }
+        if (trim($body) === '') {
+            throw new \InvalidArgumentException('متن پاسخ نمی تواند خالی باشد.');
+        }
+
+        $sql = "
+            INSERT INTO message_replies (
+            message_id,
+            admin_id,
+            body,
+            email_status
+            ) VALUES (
+             :message_id,
+             :admin_id,
+             :body,
+             'pending'
+            )
+        ";
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'message_id' => $messageId,
+            'admin_id' => $adminId,
+            'body' => $body
+        ]);
+        return (int) $this->database->lastInsertId();
+    }
+    /**
+     * دریافت تاریخچه پاسخ‌های یک پیام به همراه نام مدیر.
+     *
+     * @param int $messageId شناسه پیام
+     * @return array<int, array<string, mixed>> فهرست پاسخ‌ها
+     * @throws \PDOException در صورت بروز خطا در دیتابیس
+     */
+
+    public function getRepliesByMessageId(int $messageId): array
+    {
+        $sql = "
+            SELECT
+                message_replies.id,
+                message_replies.message_id,
+                message_replies.admin_id,
+                message_replies.body,
+                message_replies.email_status,
+                message_replies.sent_at,
+                message_replies.last_error,
+                message_replies.created_at,
+                message_replies.updated_at,
+                admins.name AS admin_name
+            FROM message_replies
+            INNER JOIN admins
+                ON admins.id = message_replies.admin_id 
+            WHERE message_replies.message_id = :message_id
+            ORDER BY message_replies.created_at ASC,
+                     message_replies.id ASC       
+            ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'message_id' => $messageId
+        ]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * به‌روزرسانی وضعیت ارسال ایمیل یک پاسخ.
+     *
+     * @param int $replyId شناسه پاسخ
+     * @param string $status وضعیت ارسال ایمیل
+     * @param string|null $error متن خطا در صورت شکست ارسال
+     * @return bool نتیجه به‌روزرسانی
+     * @throws \InvalidArgumentException در صورت نامعتبر بودن وضعیت
+     * @throws \PDOException در صورت بروز خطا در دیتابیس
+     */
+
+
+    /**
+     * وضعیت ارسال ایمیل یک پاسخ را به‌روزرسانی می‌کند.
+     *
+     * @param int $replyId شناسه پاسخ
+     * @param string $status وضعیت ارسال ایمیل (pending، sent یا failed)
+     * @param string|null $error شرح خطای ارسال ایمیل
+     *
+     * @return bool آیا رکوردی به‌روزرسانی شده است؟
+     *
+     * @throws \InvalidArgumentException در صورت نامعتبر بودن شناسه یا وضعیت
+     * @throws \PDOException در صورت بروز خطای دیتابیس
+     */
+    public function updateReplyEmailStatus(
+        int $replyId,
+        string $status,
+        ?string $error = null
+    ): bool {
+        $allowedStatuses = [
+            'pending',
+            'sent',
+            'failed',
+        ];
+
+        if (!in_array($status, $allowedStatuses, true)) {
+            throw new \InvalidArgumentException(
+                'وضعیت ارسال ایمیل معتبر نیست.'
+            );
+        }
+
+        if ($replyId <= 0) {
+            throw new \InvalidArgumentException(
+                'شناسه پاسخ معتبر نیست.'
+            );
+        }
+
+        $sentAt = $status === 'sent'
+            ? date('Y-m-d H:i:s')
+            : null;
+
+        $lastError = $status === 'failed'
+            ? $error
+            : null;
+
+        $sql = "
+        UPDATE message_replies
+        SET
+            email_status = :email_status,
+            sent_at = :sent_at,
+            last_error = :last_error,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = :id
+    ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'email_status' => $status,
+            'sent_at' => $sentAt,
+            'last_error' => $lastError,
+            'id' => $replyId,
+        ]);
+
+        return $statement->rowCount() > 0;
+    }
+
+    /**
+     * اطلاعات یک پاسخ را برای تلاش مجدد ارسال ایمیل دریافت می‌کند.
+     *
+     * اطلاعات پاسخ و پیام اصلی در یک کوئری دریافت می‌شوند.
+     * پیام‌های حذف‌شده نرم در این جستجو لحاظ نمی‌شوند.
+     *
+     * @param int $replyId شناسه پاسخ
+     *
+     * @return array<string, mixed>|null اطلاعات پاسخ و پیام یا null
+     *
+     * @throws \PDOException در صورت بروز خطای دیتابیس
+     */
+    public function findReplyForRetry(int $replyId): ?array
+    {
+        if ($replyId <= 0) {
+            return null;
+        }
+
+        $sql = "
+        SELECT
+            message_replies.id AS reply_id,
+            message_replies.message_id,
+            message_replies.body AS reply_body,
+            message_replies.email_status,
+            messages.name,
+            messages.email,
+            messages.subject
+        FROM message_replies
+        INNER JOIN messages
+            ON messages.id = message_replies.message_id
+        WHERE message_replies.id = :reply_id
+          AND messages.deleted_at IS NULL
+        LIMIT 1
+    ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'reply_id' => $replyId,
+        ]);
+
+        $reply = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $reply !== false ? $reply : null;
+    }
 }

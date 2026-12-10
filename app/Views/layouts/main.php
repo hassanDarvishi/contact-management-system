@@ -18,7 +18,7 @@
 
         <nav>
             <a href="/">صفحه اصلی</a>
-            <a href="/contact">تماس با ما</a>
+            <a href="/admin">حساب کاربری</a>
         </nav>
     </header>
 
