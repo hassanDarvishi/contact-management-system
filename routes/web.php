@@ -17,6 +17,10 @@ use App\Middleware\AdminMiddleware;
 use App\Controllers\MessagesController;
 use App\Models\Admin;
 
+use App\Controllers\Api\ApiMessageController;
+use App\Middleware\ApiAuthMiddleware;
+use App\Models\ApiToken;
+
 
 
 
@@ -37,6 +41,24 @@ return function (Router $router): void {
     $router->get('/contact', [$contactController, 'index']);
     $router->post('/contact', [$contactController, 'store']);
 
+
+    // Admin authentication
+    $adminModel = new Admin(Database::getConnection());
+
+    $authController = new AuthController($adminModel);
+    $adminController = new AdminController();
+    $adminMiddleware = new AdminMiddleware($adminModel);
+
+    // API authentication and controllers
+
+    $apiTokenModel = new ApiToken(Database::getConnection());
+
+    $apiAuthMiddleware = new ApiAuthMiddleware($apiTokenModel);
+
+    $apiMessageController = new ApiMessageController(
+        new Message(Database::getConnection())
+    );
+
     $router->get('/admin/dashboard', function () use (
         $adminMiddleware,
         $adminController
@@ -45,13 +67,6 @@ return function (Router $router): void {
             $adminController->dashboard();
         });
     });
-    // Admin authentication
-    $adminModel = new Admin(Database::getConnection());
-
-    $authController = new AuthController($adminModel);
-    $adminController = new AdminController();
-    $adminMiddleware = new AdminMiddleware($adminModel);
-
     $router->get('/admin/login', [$authController, 'index']);
     $router->post('/admin/login', [$authController, 'login']);
     $router->post('/admin/logout', [$authController, 'logout']);
@@ -153,6 +168,41 @@ return function (Router $router): void {
             $messagesController->forceDelete();
         });
     });
+
+    // API routes
+
+    $router->get('/api/messages', function () use (
+        $apiAuthMiddleware,
+        $apiMessageController
+    ): void {
+        $apiAuthMiddleware->handle(
+            function (array $token) use ($apiMessageController): void {
+                $apiMessageController->index();
+            }
+        );
+    });
+    $router->get('/api/messages/show', function () use (
+        $apiAuthMiddleware,
+        $apiMessageController
+    ): void {
+        $apiAuthMiddleware->handle(
+            function (array $token) use ($apiMessageController): void {
+                $apiMessageController->show();
+            }
+        );
+    });
+
+    $router->post('/api/messages/status', function () use (
+        $apiAuthMiddleware,
+        $apiMessageController
+    ): void {
+        $apiAuthMiddleware->handle(
+            function (array $token) use ($apiMessageController): void {
+                $apiMessageController->updateStatus();
+            }
+        );
+    });
+
     // $router->get('/test-flash', function (): void {
 
     //     Session::flash(
