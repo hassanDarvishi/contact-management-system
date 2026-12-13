@@ -261,6 +261,98 @@ class ApiToken
      * @throws InvalidArgumentException در صورت نامعتبر بودن شناسه
      * @throws \PDOException در صورت بروز خطای دیتابیس
      */
+
+    /**
+     * Replace an existing token with a new token atomically.
+     *
+     * @param int $tokenId
+     * @param int $adminId
+     * @param string $name
+     * @param DateTimeImmutable|null $expiresAt
+     * @return array
+     * @throws \Throwable
+     */
+
+    /**
+     * Permanently delete an inactive token owned by an admin.
+     *
+     * @param int $tokenId
+     * @param int $adminId
+     * @return bool
+     * @throws InvalidArgumentException
+     */
+    public function delete(int $tokenId, int $adminId): bool
+    {
+        if ($tokenId <= 0 || $adminId <= 0) {
+            throw new InvalidArgumentException(
+                'Token ID and admin ID must be positive integers.'
+            );
+        }
+
+        $sql = "
+            DELETE FROM api_tokens
+            WHERE id = :id
+              AND admin_id = :admin_id
+              AND (
+                  revoked_at IS NOT NULL
+                  OR (
+                      expires_at IS NOT NULL
+                      AND expires_at <= CURRENT_TIMESTAMP
+                  )
+              )
+        ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'id' => $tokenId,
+            'admin_id' => $adminId,
+        ]);
+
+        return $statement->rowCount() > 0;
+    }
+
+    public function replace(
+        int $tokenId,
+        int $adminId,
+        string $name,
+        ?DateTimeImmutable $expiresAt = null
+    ): array {
+        if ($tokenId <= 0 || $adminId <= 0) {
+            throw new InvalidArgumentException(
+                'Token ID and admin ID must be positive integers.'
+            );
+        }
+
+        $this->database->beginTransaction();
+
+        try {
+            $revoked = $this->revoke($tokenId, $adminId);
+
+            if (!$revoked) {
+                throw new InvalidArgumentException(
+                    'The token does not exist or has already been revoked.'
+                );
+            }
+
+            $newToken = $this->create(
+                $adminId,
+                $name,
+                $expiresAt
+            );
+
+            $this->database->commit();
+
+            return $newToken;
+        } catch (\Throwable $exception) {
+            if ($this->database->inTransaction()) {
+                $this->database->rollBack();
+            }
+
+            throw $exception;
+        }
+    }
+
     public function paginateByAdmin(
         int $adminId,
         int $page = 1,
@@ -299,5 +391,39 @@ class ApiToken
         ]);
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+
+    /**
+     * شمارش توکن‌های متعلق به یک مدیر.
+     *
+     * @param int $adminId شناسه مدیر
+     *
+     * @return int تعداد توکن‌ها
+     *
+     * @throws InvalidArgumentException در صورت نامعتبر بودن شناسه
+     * @throws \PDOException در صورت بروز خطای دیتابیس
+     */
+    public function countByAdmin(int $adminId): int
+    {
+        if ($adminId <= 0) {
+            throw new InvalidArgumentException(
+                'شناسه مدیر معتبر نیست.'
+            );
+        }
+
+        $sql = "
+            SELECT COUNT(*)
+            FROM api_tokens
+            WHERE admin_id = :admin_id
+        ";
+
+        $statement = $this->database->prepare($sql);
+
+        $statement->execute([
+            'admin_id' => $adminId,
+        ]);
+
+        return (int) $statement->fetchColumn();
     }
 }

@@ -20,6 +20,7 @@ use App\Models\Admin;
 use App\Controllers\Api\ApiMessageController;
 use App\Middleware\ApiAuthMiddleware;
 use App\Models\ApiToken;
+use App\Controllers\ApiTokenController;
 
 
 
@@ -53,6 +54,8 @@ return function (Router $router): void {
 
     $apiTokenModel = new ApiToken(Database::getConnection());
 
+    $apiTokenController = new ApiTokenController($apiTokenModel);
+
     $apiAuthMiddleware = new ApiAuthMiddleware($apiTokenModel);
 
     $apiMessageController = new ApiMessageController(
@@ -66,6 +69,59 @@ return function (Router $router): void {
         $adminMiddleware->handle(function () use ($adminController): void {
             $adminController->dashboard();
         });
+    });
+    // API Token Management
+    $router->get('/admin/api-tokens', function () use (
+        $adminMiddleware,
+        $apiTokenController
+    ): void {
+        $adminMiddleware->handle(
+            function () use ($apiTokenController): void {
+                $apiTokenController->index();
+            }
+        );
+    });
+
+    $router->post('/admin/api-tokens/create', function () use (
+        $adminMiddleware,
+        $apiTokenController
+    ): void {
+        $adminMiddleware->handle(
+            function () use ($apiTokenController): void {
+                $apiTokenController->create();
+            }
+        );
+    });
+
+    $router->post('/admin/api-tokens/revoke', function () use (
+        $adminMiddleware,
+        $apiTokenController
+    ): void {
+        $adminMiddleware->handle(
+            function () use ($apiTokenController): void {
+                $apiTokenController->revoke();
+            }
+        );
+    });
+    $router->post('/admin/api-tokens/replace', function () use (
+        $adminMiddleware,
+        $apiTokenController
+    ): void {
+        $adminMiddleware->handle(
+            function () use ($apiTokenController): void {
+                $apiTokenController->replace();
+            }
+        );
+    });
+    $router->post('/admin/api-tokens/delete', function () use (
+        $adminMiddleware,
+        $apiTokenController
+    ): void {
+        $adminMiddleware->handle(
+            function () use ($apiTokenController): void {
+                $apiTokenController->delete();
+            }
+        );
     });
     $router->get('/admin/login', [$authController, 'index']);
     $router->post('/admin/login', [$authController, 'login']);

@@ -28,7 +28,7 @@ $title = $title ?? 'پنل مدیریت';
     <link href="/assets/libs/chartist/dist/chartist.min.css" rel="stylesheet">
     <link href="/assets/extra-libs/c3/c3.min.css" rel="stylesheet">
     <link href="/assets/extra-libs/jvector/jquery-jvectormap-2.0.2.css" rel="stylesheet" />
-    <!-- Custom CSS --> 
+    <!-- Custom CSS -->
     <link href="/dist/css/style.min.css" rel="stylesheet">
     <!-- HTML5 Shim and Respond.js IE8 support of HTML5 elements and media queries -->
     <!-- WARNING: Respond.js doesn't work if you view the page via file:// -->
@@ -371,9 +371,18 @@ $title = $title ?? 'پنل مدیریت';
                             </a>
                         </li>
                         <li class="sidebar-item">
-                            <a class="sidebar-link waves-effect waves-dark sidebar-link" href="/admin/trash" aria-expanded="false">
+                            <a class="sidebar-link waves-effect waves-dark sidebar-link" href="/admin/messages/trash" aria-expanded="false">
                                 <i class="mdi mdi-creation"></i>
                                 <span class="hide-menu">پیام های حذف شده</span>
+                            </a>
+                        </li>
+                        <li class="sidebar-item">
+                            <a
+                                class="sidebar-link waves-effect waves-dark sidebar-link"
+                                href="/admin/api-tokens"
+                                aria-expanded="false">
+                                <i class="mdi mdi-key"></i>
+                                <span class="hide-menu">مدیریت توکن‌های API</span>
                             </a>
                         </li>
                         <li class="sidebar-item">
@@ -723,7 +732,7 @@ $title = $title ?? 'پنل مدیریت';
     <!-- ============================================================== -->
     <!-- All Jquery -->
     <!-- ============================================================== -->
-     <script src="/assets/vendor/bootstrap/js/bootstrap.min.js"></script>
+    <script src="/assets/vendor/bootstrap/js/bootstrap.min.js"></script>
     <script src="/assets/libs/jquery/dist/jquery.min.js"></script>
     <!-- Bootstrap tether Core JavaScript -->
     <script src="/assets/libs/popper.js/dist/umd/popper.min.js"></script>

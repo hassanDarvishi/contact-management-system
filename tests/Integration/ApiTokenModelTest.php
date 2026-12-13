@@ -285,6 +285,179 @@ class ApiTokenModelTest extends TestCase
         );
     }
 
+    public function testCanReplaceExistingToken(): void
+    {
+        $oldToken = $this->apiTokenModel->create(
+            $this->adminId,
+            'Original Token'
+        );
+
+        $newToken = $this->apiTokenModel->replace(
+            $oldToken['id'],
+            $this->adminId,
+            'Replacement Token'
+        );
+
+        $this->assertNotSame(
+            $oldToken['token'],
+            $newToken['token']
+        );
+
+        $this->assertSame(
+            'Replacement Token',
+            $newToken['name']
+        );
+
+        $this->assertNull(
+            $this->apiTokenModel->findValidToken(
+                $oldToken['token']
+            )
+        );
+
+        $this->assertIsArray(
+            $this->apiTokenModel->findValidToken(
+                $newToken['token']
+            )
+        );
+    }
+
+    public function testCannotReplaceTokenOwnedByAnotherAdmin(): void
+    {
+        $oldToken = $this->apiTokenModel->create(
+            $this->adminId,
+            'Protected Token'
+        );
+
+        $anotherAdminId = $this->createTestAdmin();
+
+        try {
+            $this->apiTokenModel->replace(
+                $oldToken['id'],
+                $anotherAdminId,
+                'Unauthorized Replacement'
+            );
+
+            $this->fail('Expected InvalidArgumentException was not thrown.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame(
+                'The token does not exist or has already been revoked.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertIsArray(
+            $this->apiTokenModel->findValidToken(
+                $oldToken['token']
+            )
+        );
+    }
+
+    public function testReplaceRollsBackWhenNewTokenCreationFails(): void
+    {
+        $oldToken = $this->apiTokenModel->create(
+            $this->adminId,
+            'Original Token'
+        );
+
+        try {
+            $this->apiTokenModel->replace(
+                $oldToken['id'],
+                $this->adminId,
+                'Replacement Token',
+                new DateTimeImmutable('-1 day')
+            );
+
+            $this->fail('Expected InvalidArgumentException was not thrown.');
+        } catch (InvalidArgumentException) {
+            // Expected validation failure.
+        }
+
+        $this->assertIsArray(
+            $this->apiTokenModel->findValidToken(
+                $oldToken['token']
+            )
+        );
+    }
+
+    public function testCanPermanentlyDeleteRevokedToken(): void
+    {
+        $token = $this->apiTokenModel->create(
+            $this->adminId,
+            'Token To Delete'
+        );
+
+        $this->apiTokenModel->revoke(
+            $token['id'],
+            $this->adminId
+        );
+
+        $result = $this->apiTokenModel->delete(
+            $token['id'],
+            $this->adminId
+        );
+
+        $this->assertTrue($result);
+
+        $statement = $this->database->prepare(
+            'SELECT COUNT(*) FROM api_tokens WHERE id = :id'
+        );
+
+        $statement->execute(['id' => $token['id']]);
+
+        $this->assertSame(0, (int) $statement->fetchColumn());
+    }
+
+    public function testCannotDeleteActiveToken(): void
+    {
+        $token = $this->apiTokenModel->create(
+            $this->adminId,
+            'Active Token'
+        );
+
+        $result = $this->apiTokenModel->delete(
+            $token['id'],
+            $this->adminId
+        );
+
+        $this->assertFalse($result);
+
+        $this->assertIsArray(
+            $this->apiTokenModel->findValidToken($token['token'])
+        );
+    }
+
+    public function testCannotDeleteTokenOwnedByAnotherAdmin(): void
+    {
+        $token = $this->apiTokenModel->create(
+            $this->adminId,
+            'Protected Token'
+        );
+
+        $this->apiTokenModel->revoke(
+            $token['id'],
+            $this->adminId
+        );
+
+        $anotherAdminId = $this->createTestAdmin();
+
+        $result = $this->apiTokenModel->delete(
+            $token['id'],
+            $anotherAdminId
+        );
+
+        $this->assertFalse($result);
+    }
+
+    public function testDeleteRejectsInvalidIds(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->apiTokenModel->delete(
+            0,
+            $this->adminId
+        );
+    }
+
     public function testCanPaginateTokensByAdmin(): void
     {
         $this->apiTokenModel->create(
